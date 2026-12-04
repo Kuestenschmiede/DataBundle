@@ -17,6 +17,7 @@ use con4gis\DataBundle\Classes\Models\DataCustomFieldModel;
 use con4gis\DataBundle\Classes\Models\DataTypeModel;
 use Contao\FilesModel;
 use Contao\StringUtil;
+use Contao\System;
 
 class Popup
 {
@@ -28,7 +29,7 @@ class Popup
     }
     public function generatePopup($typeElement, $availableFields)
     {
-        \System::loadLanguageFile('tl_c4g_data_element');
+        System::loadLanguageFile('tl_c4g_data_element');
 
         $this->addEntry(strval($typeElement['name']), 'name');
 
@@ -75,7 +76,7 @@ class Popup
                     }
                 }
             } elseif ($availableField === 'businessHours') {
-                $businessTimes = \StringUtil::deserialize($typeElement['businessHours']);
+                $businessTimes = StringUtil::deserialize($typeElement['businessHours']);
                 if (!empty($businessTimes) || $typeElement['businessHoursAdditionalInfo'] !== '') {
                     $timeString = [];
                     $showBusinessTimes = false;

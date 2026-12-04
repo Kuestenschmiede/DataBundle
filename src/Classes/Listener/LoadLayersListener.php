@@ -80,16 +80,13 @@ class LoadLayersListener
         $addData = $event->getAdditionalData();
         $addData['directLink'] = $objData->directLink;
 
-        if ($addData['directoryTypeIds']) {
+        if (!empty($addData['directoryTypeIds'])) {
             $selectedTypes = [];
             foreach ($addData['directoryTypeIds'] as $arrIds) {
                 $selectedTypes = array_merge($arrIds, $selectedTypes);
             }
         } else {
-            $selectedTypes = unserialize($objData->typeSelection);
-            if (!$selectedTypes) {
-                return;
-            }
+            $selectedTypes = StringUtil::deserialize($objData->typeSelection, true);
         }
         $arrTypes = [];
         foreach ($selectedTypes as $key => $selectedType) {
@@ -118,6 +115,9 @@ class LoadLayersListener
         $arrElements = [];
         foreach ($typeIds as $typeId) {
             $key = array_search($typeId, array_column($types, 'id'));
+            if ($key === false) {
+                continue;
+            }
             $type = $types[$key];
             if ($type['allowPublishing']) {
                 $elements = DataElementModel::findRealPublishedBy('type', $typeId);
@@ -152,9 +152,9 @@ class LoadLayersListener
         $fmClass = new C4GBrickMapFrontendParent();
         $addData = $event->getAdditionalData();
         $types = $addData['types'];
-        $directories = $addData['directories'];
+        $directories = $addData['directories'] ?? [];
         $dataLayer['directLink'] = $addData['directLink'];
-        $directoryTypeIds = $addData['directoryTypeIds'];
+        $directoryTypeIds = $addData['directoryTypeIds'] ?? [];
         $elements = $addData['elements'];
         $directoryStructures = [];
         if ($directories) {
@@ -166,7 +166,7 @@ class LoadLayersListener
                         $currentTypes[] = $type;
                     }
                 }
-                $structureTypes = $this->getStructuresForTypes($currentTypes, $dataLayer, $elements);
+                $structureTypes = $this->getStructuresForTypes($currentTypes, $dataLayer, $elements, $event);
                 $directoryStructure = $fmClass->createMapStructureElementWithIdCalc(
                     $directory['id'],
                     $dataLayer['id'],
@@ -184,7 +184,7 @@ class LoadLayersListener
             $dataLayer = $fmClass->createMapStructureChilds($dataLayer, $directoryStructures);
         } else {
             // types on highest level
-            $structures = $this->getStructuresForTypes($types, $dataLayer, $elements);
+            $structures = $this->getStructuresForTypes($types, $dataLayer, $elements, $event);
             $dataLayer = $fmClass->createMapStructureChilds($dataLayer, $structures);
         }
 
@@ -192,7 +192,7 @@ class LoadLayersListener
         $event->setLayerData($dataLayer);
     }
 
-    private function getStructuresForTypes($types, $dataLayer, $elements)
+    private function getStructuresForTypes($types, $dataLayer, $elements, LoadLayersEvent $event)
     {
         $structureTypes = [];
         $fmClass = new C4GBrickMapFrontendParent();
@@ -223,7 +223,7 @@ class LoadLayersListener
                 $strSelect = substr($strSelect, 0, strlen($strSelect) - 1) . ')';
                 $combineFields = $this->Database->execute($strSelect)->fetchAllAssoc();
             }
-            foreach ($elements[$type['id']] as $typeElement) {
+            foreach ($elements[$type['id']] ?? [] as $typeElement) {
                 if (intval($typeElement['parentElement']) > 0) {
                     $toMerge = [
                         $typeElement,
@@ -283,10 +283,14 @@ class LoadLayersListener
 
                 $label = $type['showLabels'] === '1' ? html_entity_decode($typeElement['name']) : '';
 
-                $stringClass = $GLOBALS['con4gis']['stringClass'];
-                $popupInfo = $stringClass::toHtml5($popup->getPopupString());
-                $popupInfo = Controller::replaceInsertTags($popupInfo, false);
-                $popupInfo = str_replace(['{{request_token}}', '[{]', '[}]'], [REQUEST_TOKEN, '{{', '}}'], $popupInfo);
+                $popupInfo = $popup->getPopupString();
+                if (str_contains($popupInfo, '{{request_token}}')) {
+                    $event->setPreventCaching(true);
+                    $token = \Contao\System::getContainer()->get('contao.csrf.token_manager')->getDefaultTokenValue();
+                    $popupInfo = str_replace('{{request_token}}', $token, $popupInfo);
+                }
+                $popupInfo = \Contao\System::getContainer()->get('contao.insert_tag.parser')->replaceInline($popupInfo);
+                $popupInfo = str_replace(['[{]', '[}]'], ['{{', '}}'], $popupInfo);
                 $popupInfo = Controller::replaceDynamicScriptTags($popupInfo);
                 $objComments = new \Contao\Comments();
                 $popupInfo = $objComments->parseBbCode($popupInfo);
